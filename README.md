@@ -47,7 +47,13 @@ Wednesday, 06 May, 08:30–10:15 (CEST), Room 0.55
 
 #### Posters
 
-- **ICP15 – 15th International Conference on Paleoceanography**, Bengaluru, India, 31 August – 5 September 2025. *PyAnalySeries Reimagined: A Multi-Platform Revival of a Legacy Tool for Paleoclimate Time Series Analysis*. [View poster (PDF)](posters/PosterICP15LSCE.pdf).
+- **Climat et Impacts 2026** – ENS Paris-Saclay, Gif-sur-Yvette, France; 24–26 November 2026.
+  *PyAnalySeries: an open and reproducible platform for interactive paleoclimate time-series analysis.*
+  [View poster](posters/PosterIC_2026.pdf)
+
+- **ICP15 – 15th International Conference on Paleoceanography**, Bengaluru, India; 31 August – 5 September 2025. 
+  *PyAnalySeries Reimagined: A Multi-Platform Revival of a Legacy Tool for Paleoclimate Time Series Analysis*. 
+  [View poster](posters/PosterICP15_2025.pdf).
 
 <hr style="border:2px solid gray">
 
