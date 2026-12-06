@@ -354,6 +354,11 @@ class defineSamplingWindow(QWidget):
             result_series = result_series.interpolate(method=kind, limit_direction="both")
             return result_series.loc[valid_sampling_index]
         else:
+            # Need two in-range targets to infer interval edges
+            if len(valid_sampling_index) < 2:
+                # Return empty series with index type aligned
+                return pd.Series(index=valid_sampling_index[:0], dtype=float)
+
             # Integrated interpolation using fixed_quad
             interpolator = interpolate.interp1d(series.index, series.values, kind=kind, fill_value="extrapolate")
   
