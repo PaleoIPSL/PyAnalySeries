@@ -38,7 +38,7 @@ class defineSamplingWindow(QWidget):
         else: 
             self.itemRef = None
         self.seriesWidth = 0.8
-        self.step = 25.0
+        self.step = self.define_default_sampling_step(self.item.data(0, Qt.ItemDataRole.UserRole)['Series'])
         self.kind = 'linear' 
         self.integrated = False
 
@@ -79,7 +79,7 @@ class defineSamplingWindow(QWidget):
         # =====
         self.step_radio = QRadioButton("Sampling with step :")
         self.step_spinbox = QDoubleSpinBox()
-        self.step_spinbox.setRange(0, 1000)
+        self.step_spinbox.setRange(0.01, 1000)
         self.step_spinbox.setSingleStep(5)
         self.step_spinbox.setValue(self.step)
         self.step_spinbox.setDecimals(2)
@@ -224,7 +224,7 @@ class defineSamplingWindow(QWidget):
         self.interactive_plot.fig.canvas.setFocus()
 
         self.status_bar.showMessage('Ready', 5000)
-
+    
     #---------------------------------------------------------------------------------------------
     def check_value_step(self):
         if self.step_spinbox.value() == 0.0:
@@ -411,6 +411,13 @@ class defineSamplingWindow(QWidget):
     
             return pd.Series(data=integrated_values, index=filtered_index)
 
+    #---------------------------------------------------------------------------------------------
+    @staticmethod
+    def define_default_sampling_step(x_series):
+        x_values = np.asarray(x_series.index, dtype=float)
+        x_values = np.unique(x_values[np.isfinite(x_values)])
+        return float(np.median(np.diff(x_values))) if x_values.size >= 2 else 25.0
+    
     #---------------------------------------------------------------------------------------------
     def saveSampling(self):
         sampling_Id = generate_Id()
