@@ -268,6 +268,16 @@ class defineSamplingWindow(QWidget):
         self.myplot()
 
     #---------------------------------------------------------------------------------------------
+    @staticmethod
+    def draw_sampling_status(status_bar, save_button, sampled_series, integrated):
+        if integrated and sampled_series.empty:
+            status_bar.showMessage('Integration produced no sampled points. Check the sampling step or reference series.')
+            save_button.setEnabled(False) # Not allowed to save bad sampling configuration
+        else:
+            status_bar.clearMessage()
+            save_button.setEnabled(True)
+
+    #---------------------------------------------------------------------------------------------
     def myplot(self, limits=None):
 
         self.interactive_plot.reset()
@@ -296,6 +306,7 @@ class defineSamplingWindow(QWidget):
         ax.set_ylabel(self.yName)
 
         seriesSampled = self.sampling(self.series, self.sampling_index, self.kind, integrated=self.integrated, ax=ax)
+        self.draw_sampling_status(self.status_bar, self.saveSamplingAndSeriesSampled_button, seriesSampled, self.integrated)
         seriesColor = self.seriesDict['Color']
 
         line1, = ax.plot(self.series.index, self.series.values, color=seriesColor, linewidth=self.seriesWidth, label='Original')
