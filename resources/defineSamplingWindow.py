@@ -47,9 +47,7 @@ class defineSamplingWindow(QWidget):
         self.setGeometry(200, 200, 1200, 800)
         self.setMinimumSize(800, 600)
         
-        main_layout = QVBoxLayout()
-
-        #----------------------------------------------
+        #--------------- Parameters -------------------
         groupbox1 = QGroupBox('Parameters')
         groupbox1_layout = QVBoxLayout()
         groupbox1.setFixedHeight(200)
@@ -154,7 +152,6 @@ class defineSamplingWindow(QWidget):
 
         # ===== 
         groupbox1.setLayout(groupbox1_layout)
-        main_layout.addWidget(groupbox1)
 
         #----------------------------------------------
         self.update_timer = QTimer()
@@ -169,19 +166,16 @@ class defineSamplingWindow(QWidget):
 
         self.series_combo.currentIndexChanged.connect(self.series_change)
 
-        #----------------------------------------------
+        #------------------- Plot ---------------------
         self.interactive_plot = interactivePlot(
             allow_back_x_axis_settings=True,
             allow_back_y_axis_settings=True,
             allow_back_axis_settings=True,
             allow_save_axis_settings=False
         )        
-        self.myplot()
-
         canvas = FigureCanvas(self.interactive_plot.fig)
-        main_layout.addWidget(canvas)
 
-        #----------------------------------------------
+        #----------- Save and Close buttons -----------
         button_layout = QHBoxLayout()
 
         style = "padding: 4px 12px;"
@@ -202,20 +196,27 @@ class defineSamplingWindow(QWidget):
         saveClose_layout.addLayout(saveCloseLine_layout)
         button_layout.addLayout(saveClose_layout)
 
-        main_layout.addLayout(button_layout)
-
         self.saveSampling_button.clicked.connect(self.saveSampling)
         self.saveSamplingAndSeriesSampled_button.clicked.connect(self.saveSamplingAndSeriesSampled)
         self.close_button.clicked.connect(self.close)
 
+        #--------------- Status Bar -------------------
         self.status_bar = QStatusBar()
         self.status_bar.setFixedHeight(20)
         self.status_bar.setSizeGripEnabled(False)
 
+        #-------------- Assemble Layout ---------------
+        main_layout = QVBoxLayout()
+        main_layout.addWidget(groupbox1)
+        main_layout.addWidget(canvas)
+        main_layout.addLayout(button_layout)
         main_layout.addWidget(self.status_bar)
 
-        #----------------------------------------------
+        #-------------------- Draw --------------------
         self.setLayout(main_layout)
+        self.myplot() # first draw
+        
+        #----------------------------------------------
 
         close_shortcut = QShortcut(QKeySequenceClose, self)
         close_shortcut.activated.connect(self.close)
