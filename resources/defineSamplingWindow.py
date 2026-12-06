@@ -414,6 +414,7 @@ class defineSamplingWindow(QWidget):
     #---------------------------------------------------------------------------------------------
     @staticmethod
     def define_default_sampling_step(x_series):
+        # Estimate the source series' sampling resolution for the initial preview
         x_values = np.asarray(x_series.index, dtype=float)
         x_values = np.unique(x_values[np.isfinite(x_values)])
         return float(np.median(np.diff(x_values))) if x_values.size >= 2 else 25.0
