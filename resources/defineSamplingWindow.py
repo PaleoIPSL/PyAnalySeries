@@ -38,7 +38,7 @@ class defineSamplingWindow(QWidget):
         else: 
             self.itemRef = None
         self.seriesWidth = 0.8
-        self.step = 25.0
+        self.step = self.define_default_sampling_step(self.item.data(0, Qt.ItemDataRole.UserRole)['Series'])
         self.kind = 'linear' 
         self.integrated = False
 
@@ -47,9 +47,7 @@ class defineSamplingWindow(QWidget):
         self.setGeometry(200, 200, 1200, 800)
         self.setMinimumSize(800, 600)
         
-        main_layout = QVBoxLayout()
-
-        #----------------------------------------------
+        #--------------- Parameters -------------------
         groupbox1 = QGroupBox('Parameters')
         groupbox1_layout = QVBoxLayout()
         groupbox1.setFixedHeight(200)
@@ -81,7 +79,7 @@ class defineSamplingWindow(QWidget):
         # =====
         self.step_radio = QRadioButton("Sampling with step :")
         self.step_spinbox = QDoubleSpinBox()
-        self.step_spinbox.setRange(0, 1000)
+        self.step_spinbox.setRange(0.01, 1000)
         self.step_spinbox.setSingleStep(5)
         self.step_spinbox.setValue(self.step)
         self.step_spinbox.setDecimals(2)
@@ -154,7 +152,6 @@ class defineSamplingWindow(QWidget):
 
         # ===== 
         groupbox1.setLayout(groupbox1_layout)
-        main_layout.addWidget(groupbox1)
 
         #----------------------------------------------
         self.update_timer = QTimer()
@@ -169,19 +166,16 @@ class defineSamplingWindow(QWidget):
 
         self.series_combo.currentIndexChanged.connect(self.series_change)
 
-        #----------------------------------------------
+        #------------------- Plot ---------------------
         self.interactive_plot = interactivePlot(
             allow_back_x_axis_settings=True,
             allow_back_y_axis_settings=True,
             allow_back_axis_settings=True,
             allow_save_axis_settings=False
         )        
-        self.myplot()
-
         canvas = FigureCanvas(self.interactive_plot.fig)
-        main_layout.addWidget(canvas)
 
-        #----------------------------------------------
+        #----------- Save and Close buttons -----------
         button_layout = QHBoxLayout()
 
         style = "padding: 4px 12px;"
@@ -202,20 +196,27 @@ class defineSamplingWindow(QWidget):
         saveClose_layout.addLayout(saveCloseLine_layout)
         button_layout.addLayout(saveClose_layout)
 
-        main_layout.addLayout(button_layout)
-
         self.saveSampling_button.clicked.connect(self.saveSampling)
         self.saveSamplingAndSeriesSampled_button.clicked.connect(self.saveSamplingAndSeriesSampled)
         self.close_button.clicked.connect(self.close)
 
+        #--------------- Status Bar -------------------
         self.status_bar = QStatusBar()
         self.status_bar.setFixedHeight(20)
         self.status_bar.setSizeGripEnabled(False)
 
+        #-------------- Assemble Layout ---------------
+        main_layout = QVBoxLayout()
+        main_layout.addWidget(groupbox1)
+        main_layout.addWidget(canvas)
+        main_layout.addLayout(button_layout)
         main_layout.addWidget(self.status_bar)
 
-        #----------------------------------------------
+        #-------------------- Draw --------------------
         self.setLayout(main_layout)
+        self.myplot() # first draw
+        
+        #----------------------------------------------
 
         close_shortcut = QShortcut(QKeySequenceClose, self)
         close_shortcut.activated.connect(self.close)
@@ -223,7 +224,7 @@ class defineSamplingWindow(QWidget):
         self.interactive_plot.fig.canvas.setFocus()
 
         self.status_bar.showMessage('Ready', 5000)
-
+    
     #---------------------------------------------------------------------------------------------
     def check_value_step(self):
         if self.step_spinbox.value() == 0.0:
@@ -267,6 +268,16 @@ class defineSamplingWindow(QWidget):
         self.myplot()
 
     #---------------------------------------------------------------------------------------------
+    @staticmethod
+    def draw_sampling_status(status_bar, save_button, sampled_series, integrated):
+        if integrated and sampled_series.empty:
+            status_bar.showMessage('Integration produced no sampled points. Check the sampling step or reference series.')
+            save_button.setEnabled(False) # Not allowed to save bad sampling configuration
+        else:
+            status_bar.clearMessage()
+            save_button.setEnabled(True)
+
+    #---------------------------------------------------------------------------------------------
     def myplot(self, limits=None):
 
         self.interactive_plot.reset()
@@ -295,6 +306,7 @@ class defineSamplingWindow(QWidget):
         ax.set_ylabel(self.yName)
 
         seriesSampled = self.sampling(self.series, self.sampling_index, self.kind, integrated=self.integrated, ax=ax)
+        self.draw_sampling_status(self.status_bar, self.saveSamplingAndSeriesSampled_button, seriesSampled, self.integrated)
         seriesColor = self.seriesDict['Color']
 
         line1, = ax.plot(self.series.index, self.series.values, color=seriesColor, linewidth=self.seriesWidth, label='Original')
@@ -354,6 +366,11 @@ class defineSamplingWindow(QWidget):
             result_series = result_series.interpolate(method=kind, limit_direction="both")
             return result_series.loc[valid_sampling_index]
         else:
+            # Need two in-range targets to infer interval edges
+            if len(valid_sampling_index) < 2:
+                # Return empty series with index type aligned
+                return pd.Series(index=valid_sampling_index[:0], dtype=float)
+
             # Integrated interpolation using fixed_quad
             interpolator = interpolate.interp1d(series.index, series.values, kind=kind, fill_value="extrapolate")
   
@@ -394,6 +411,14 @@ class defineSamplingWindow(QWidget):
     
             return pd.Series(data=integrated_values, index=filtered_index)
 
+    #---------------------------------------------------------------------------------------------
+    @staticmethod
+    def define_default_sampling_step(x_series):
+        # Estimate the source series' sampling resolution for the initial preview
+        x_values = np.asarray(x_series.index, dtype=float)
+        x_values = np.unique(x_values[np.isfinite(x_values)])
+        return float(np.median(np.diff(x_values))) if x_values.size >= 2 else 25.0
+    
     #---------------------------------------------------------------------------------------------
     def saveSampling(self):
         sampling_Id = generate_Id()

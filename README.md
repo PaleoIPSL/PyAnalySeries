@@ -94,6 +94,7 @@ See [update.md](./update.md) for update details.
  * `python PyAnalySeries.py`
  * `python PyAnalySeries.py test/ws_ex.xlsx`
  * `python PyAnalySeries.py test/MD95-2042.xlsx test/GeoB3938.xlsx`
+ * `python -m unittest discover -s test`
 
 <hr style="border:2px solid gray">
 

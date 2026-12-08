@@ -1,0 +1,13 @@
+name: test
+on: [workflow_dispatch]
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: mamba-org/setup-micromamba@v3
+        with:
+          environment-file: environment_PyQt6.yml
+      - run: python -m unittest discover -s test
+        shell: micromamba-shell {0}
