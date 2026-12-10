@@ -59,7 +59,7 @@ else:
     filesName = None
 
 #========================================================================================
-version = 'v6.39'
+version = 'v6.40'
 
 open_ws = {}
 open_displayWindows = {} 

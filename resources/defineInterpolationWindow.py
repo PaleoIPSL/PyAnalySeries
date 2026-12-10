@@ -31,6 +31,7 @@ class defineInterpolationWindow(QWidget):
 
         self.Id = Id
         self.open_interpolationWindows = open_interpolationWindows
+        self.linked_views = []
         self.itemINTERPOLATION = itemINTERPOLATION
         self.items = items
         self.add_item_tree_widget = add_item_tree_widget
@@ -114,6 +115,7 @@ class defineInterpolationWindow(QWidget):
         plots_layout.addWidget(canvas2)
 
         self.axsInterp = self.axs[0].twinx()
+        self.axs[0].right_ax = self.axsInterp
         self.axsInterp.sharey(self.axs[1])
         self.axsInterp.set_zorder(-10)
 
@@ -235,11 +237,15 @@ class defineInterpolationWindow(QWidget):
         self.close_button = QPushButton("Close", self)
         self.close_button.setStyleSheet(style)
 
+        self.add_linked_view_button = QPushButton("Add linked view", self)
+        self.add_linked_view_button.clicked.connect(self.add_linked_view)
+
         buttonsGroup1_layout = QHBoxLayout()
         buttonsGroup1_layout.addWidget(self.interp_combo_label)
         buttonsGroup1_layout.addWidget(self.interp_combo)
         buttonsGroup1_layout.addWidget(self.showInterp)
         buttonsGroup1_layout.addWidget(self.removeAddLastConnect_button)
+        buttonsGroup1_layout.addWidget(self.add_linked_view_button)
         buttonsGroup1_layout.addStretch()
         control_layout3.addLayout(buttonsGroup1_layout)
         
@@ -348,6 +354,7 @@ class defineInterpolationWindow(QWidget):
 
         self.interpolationMode = self.interp_combo.currentText()
         self.updateInterpPlot()
+        self.update_linked_views()
 
     #---------------------------------------------------------------------------------------------
     def readINTERPOLATION(self):
@@ -482,6 +489,9 @@ class defineInterpolationWindow(QWidget):
 
         self.updatePointersPlot()
         self.updateGradients()
+        self.update_linked_views()
+
+        self.add_linked_view_button.setEnabled(len(self.X1Coords) >= 2)
 
     #---------------------------------------------------------------------------------------------
     def updateGradients(self):
@@ -733,21 +743,18 @@ class defineInterpolationWindow(QWidget):
                 self.interactive_plot.fig.canvas.setFocus()
 
         #-------------------
-        elif event.key == 'a':
+        elif event.key in ('a', 'A'):
             self.updateConnections()
 
         #-------------------
         elif event.key == 'z':
-            #self.selectSeries_change()
-            self.showInterp.setChecked(not self.showInterp.isChecked())
-            self.showInterp_change()
+            self.showInterp.toggle()
 
         #-------------------
         elif event.key == 'Z':
             self.axs[1].set_ylim(self.axs[0].get_ylim())
             self.updateConnections()
-            self.showInterp.setChecked(not self.showInterp.isChecked())
-            self.showInterp_change()
+            self.showInterp.toggle()
 
         #-------------------
         elif event.key == 'x':
@@ -1024,8 +1031,204 @@ class defineInterpolationWindow(QWidget):
             pass
 
     #---------------------------------------------------------------------------------------------
+    def add_linked_view(self):
+
+        f_1to2, f_2to1 = self.defineInterpolationFunctions(
+            self.X1Coords,
+            self.X2Coords,
+            interpolationMode=self.interpolationMode,
+        )
+        x2_interp = f_2to1(self.X2)
+    
+        view = QDialog(None, Qt.WindowType.Window)
+        view.source_x = self.X2
+        view.source_y = self.Y2
+        view.source_x_label = self.X2Name
+        view.setWindowTitle(f"Linked interpolation view (parent ID: {self.Id})")
+        view.setAttribute(Qt.WidgetAttribute.WA_DeleteOnClose)
+        view.setWindowModality(Qt.WindowModality.NonModal)
+        view.resize(1000, 400)
+    
+        layout = QVBoxLayout(view)
+    
+        view.interactive_plot = interactivePlot()
+        plot = view.interactive_plot
+        plot.right_margin = 100
+        plot.top_margin = 100
+    
+        canvas = FigureCanvas(plot.fig)
+        canvas.setFocusPolicy(Qt.FocusPolicy.StrongFocus)
+        layout.addWidget(canvas, 1)
+    
+        plot.plot(0, self.X1, self.Y1)
+        plot.plot(0, x2_interp, self.Y2, yaxis="right")
+    
+        ax_ref = plot.axs[0]
+        ax_interp = ax_ref.right_ax
+
+        ax_interp.set_zorder(ax_ref.get_zorder() - 1)
+        ax_ref.patch.set_alpha(0)
+
+        plot.apply_axis_settings(
+            ax_ref,
+            self.interactive_plot.get_axis_settings(self.axs[0]),
+        )
+        plot.apply_axis_settings(
+            ax_interp,
+            self.interactive_plot.get_axis_settings(self.axs[1]),
+            apply_x=False,
+        )
+
+        ax_ref.grid(visible=True, which='major', color='lightgray', linestyle='dashed', linewidth=0.5)
+    
+        ref_line, ref_points = ax_ref.line_points_pairs[-1]
+        view.interp_line, view.interp_points = ax_interp.line_points_pairs[-1]
+    
+        for line, points, color in (
+            (ref_line, ref_points, self.series1Color),
+            (view.interp_line, view.interp_points, self.series2Color),
+        ):
+            line.set_color(color)
+            line.set_linewidth(self.seriesWidth)
+            points.set_color(color)
+    
+        ax_ref.set_xlabel(self.X1Name)
+        ax_ref.set_ylabel(self.Y1Name)
+        ax_interp.set_ylabel(self.Y2Name, color=self.series2Color)
+        
+        view.second_xaxis = ax_interp.secondary_xaxis('top', functions=(f_1to2, f_2to1))
+        view.second_xaxis.tick_params(labelrotation=30)
+        view.second_xaxis.set_xlabel(self.X2Name, color=self.series2Color)
+        plt.setp(view.second_xaxis.get_xticklabels(), horizontalalignment='left')
+
+        view.pointer_lines = []
+        view.show_pointers = QCheckBox("Show pointers", view)
+        view.show_pointers.setChecked(True)
+        view.show_pointers.toggled.connect(
+            lambda _checked: self.update_linked_view_pointers(view)
+        )
+
+        view.show_secondary_x = QCheckBox("Show secondary X axis", view)
+        view.show_secondary_x.setChecked(True)
+        view.show_interpolated = True
+
+        def toggle_secondary_x_axis(checked):
+            view.second_xaxis.set_visible(checked and view.show_interpolated and len(self.X1Coords) >= 2)
+            canvas.draw_idle()
+
+        view.show_secondary_x.toggled.connect(toggle_secondary_x_axis)
+
+        def on_linked_view_key(event):
+            if event.key not in ('z', 'Z') or len(self.X1Coords) < 2:
+                return
+        
+            if event.key == 'Z':
+                ax_interp.set_ylim(ax_ref.get_ylim())
+        
+            view.show_interpolated = not view.show_interpolated
+            ax_interp.set_visible(view.show_interpolated)
+            view.interp_line.set_visible(view.show_interpolated)
+            if not view.show_interpolated:
+                view.interp_points.set_visible(False)
+
+            toggle_secondary_x_axis(view.show_secondary_x.isChecked())
+        
+        canvas.mpl_connect('key_press_event', on_linked_view_key)
+
+        button_row = QHBoxLayout()
+        button_row.addWidget(view.show_pointers)
+        button_row.addWidget(view.show_secondary_x)
+        button_row.addStretch()
+        close_button = QPushButton("Close", view)
+        close_button.clicked.connect(view.close)
+        button_row.addWidget(close_button)
+        layout.addLayout(button_row)
+    
+        self.linked_views.append(view)
+        view.finished.connect(lambda _result: self.linked_views.remove(view))
+        self.update_linked_view_pointers(view)
+        view.show()
+        canvas.setFocus()
+        canvas.draw_idle()
+
+    #---------------------------------------------------------------------------------------------
+    def update_linked_view_pointers(self, view):
+        plot = view.interactive_plot
+        ax_ref = plot.axs[0]
+    
+        for line in view.pointer_lines:
+            line.remove()
+        view.pointer_lines.clear()
+    
+        if view.show_pointers.isChecked():
+            for x in self.X1Coords:
+                line = ax_ref.axvline(
+                    x,
+                    color=self.pointerColor,
+                    alpha=0.5,
+                    linestyle="--",
+                    linewidth=1,
+                )
+                view.pointer_lines.append(line)
+    
+        plot.fig.canvas.draw_idle()
+
+    #---------------------------------------------------------------------------------------------
+    def update_linked_views(self):
+        if not self.linked_views:
+            return
+
+        can_interpolate = len(self.X1Coords) >= 2
+    
+        if can_interpolate:
+            f_1to2, f_2to1 = self.defineInterpolationFunctions(
+                self.X1Coords,
+                self.X2Coords,
+                interpolationMode=self.interpolationMode,
+            )
+
+        for view in self.linked_views:
+            plot = view.interactive_plot
+            ax_interp = plot.axs[0].right_ax
+    
+            if can_interpolate:
+                x2_interp = f_2to1(view.source_x)
+                offsets = np.column_stack((x2_interp, view.source_y))
+                view.interp_line.set_data(x2_interp, view.source_y)
+                view.interp_points.set_offsets(offsets)
+    
+                view.second_xaxis.remove()
+                view.second_xaxis = ax_interp.secondary_xaxis(
+                    'top', functions=(f_1to2, f_2to1)
+                )
+                view.second_xaxis.tick_params(labelrotation=30)
+                view.second_xaxis.set_xlabel(
+                    view.source_x_label, color=view.interp_line.get_color()
+                )
+                plt.setp(
+                    view.second_xaxis.get_xticklabels(),
+                    horizontalalignment='left',
+                )
+    
+            show_interp = can_interpolate and view.show_interpolated
+            view.interp_line.set_visible(show_interp)
+            ax_interp.set_visible(show_interp)
+    
+            if not show_interp:
+                view.interp_points.set_visible(False)
+    
+            view.second_xaxis.set_visible(
+                show_interp and view.show_secondary_x.isChecked()
+            )
+            self.update_linked_view_pointers(view)
+
+    #---------------------------------------------------------------------------------------------
     def closeEvent(self, event):
-        plt.close()
+
+        for view in self.linked_views[:]:
+            view.close()
+
+        plt.close(self.interactive_plot.fig)
         self.open_interpolationWindows.pop(self.Id, None)
         event.accept()
 

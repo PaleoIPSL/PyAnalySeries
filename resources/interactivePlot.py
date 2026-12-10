@@ -188,9 +188,15 @@ class interactivePlot:
             ax.yaxis._scale_type = scale_type
 
     #---------------------------------------------------------------------------------------------
-    def plot(self, n, x, y, label=None, settings=None):
-
+    def plot(self, n, x, y, label=None, settings=None, *, yaxis="left"):
         ax = self.axs[n]
+    
+        if yaxis == "right":
+            if not hasattr(ax, "right_ax"):
+                ax.right_ax = ax.twinx()
+                ax.right_ax.line_points_pairs = []
+                ax.right_ax.map_legend_to_line = {}
+            ax = ax.right_ax
 
         line, = ax.plot(x, y, picker=5, label=label)
         points = ax.scatter(x, y, s=5, marker='o', picker=5, visible=False)
@@ -210,41 +216,35 @@ class interactivePlot:
 
     #---------------------------------------------------------------------------------------------
     def detect_artist(self, event):
-    
-        #------------------------------------------------------------------
+        mouse = Point((event.x, event.y))
+        closest_ax = None
         closest_axis = None
-        axis_type = None
-        distance_min = float('inf')
-
-        #------------------------------------------------------------------
-        #print('-----------------')
-        #print(f'Mouse: {event.x}, {event.y}')
-        
-        for ax_current in self.axs:
-
-            if ax_current.contains(event)[0]:  
-                return ax_current, ax_current  # If cursor is inside the main axis, return it
+        min_distance = float("inf")
     
-            mouse = Point((event.x, event.y))
-
-            spine = ax_current.spines['left']
-            path = spine.get_path().transformed(spine.get_transform())
-            spine_left = LineString(path.vertices)
-
-            spine = ax_current.spines['bottom']
-            path = spine.get_path().transformed(spine.get_transform())
-            spine_bottom = LineString(path.vertices)
-
-            distance_left = mouse.distance(spine_left)
-            distance_bottom = mouse.distance(spine_bottom)
-            # print(f"Distance : {distance_left}, {distance_bottom}")
-            
-            if min(distance_left, distance_bottom) < distance_min:
-                distance_min = min(distance_left, distance_bottom)
-                closest_axis = ax_current
-                axis_type = ax_current.yaxis if distance_left < distance_bottom else ax_current.xaxis
-
-        return closest_axis, axis_type
+        for ax in self.axs:
+            if ax.contains(event)[0]:
+                return ax, ax
+    
+            candidates = [
+                (ax, "bottom", ax.xaxis),
+                (ax, "left", ax.yaxis),
+            ]
+    
+            ax_right = getattr(ax, "right_ax", None)
+            if ax_right is not None and ax_right.get_visible():
+                candidates.append((ax_right, "right", ax_right.yaxis))
+    
+            for owner, side, axis in candidates:
+                spine = owner.spines[side]
+                path = spine.get_path().transformed(spine.get_transform())
+                distance = mouse.distance(LineString(path.vertices))
+    
+                if distance < min_distance:
+                    min_distance = distance
+                    closest_ax = owner
+                    closest_axis = axis
+    
+        return closest_ax, closest_axis
 
     #---------------------------------------------------------------------------------------------
     def on_scroll(self, event):
@@ -309,10 +309,7 @@ class interactivePlot:
             cur_xlim = ax.get_xlim()
             cur_ylim = ax.get_ylim()
 
-            xdata = event.xdata
-            ydata = event.ydata
-            if xdata is None or ydata is None:
-                return  # Prevent NoneType error
+            xdata, ydata = ax.transData.inverted().transform((event.x, event.y))
 
             xinverted_status = ax.xaxis.get_inverted()
             if ax.get_xscale() == 'linear':
@@ -603,7 +600,7 @@ class interactivePlot:
     #---------------------------------------------------------------------------------------------
     def on_release(self, event):
         """Remove the starting point for panning."""
-        for ax in self.axs:
+        for ax in self.fig.axes:
             ax.pan_start = None
 
     #---------------------------------------------------------------------------------------------
@@ -923,36 +920,60 @@ class interactivePlot:
 # Example usage
 if __name__ == "__main__":
 
+    #--------------------------------------------------------
     #x1 = np.linspace(0, 10, 100)
     #y1 = np.sin(x1)
     #x2 = np.linspace(5, 15, 100)
     #y2 = np.cos(x2)
 
-    x1 = np.logspace(0, 3, 300)       # 1 → 1000
-    y1 = 5 * x1**-1.2                 # pente -1.2
-    x2 = np.logspace(0, 3, 300) + 100
-    y2 = 2e2 * x2**-0.6               # pente -0.6
+    #x1 = np.logspace(0, 3, 300)       # 1 → 1000
+    #y1 = 5 * x1**-1.2                 # pente -1.2
+    #x2 = np.logspace(0, 3, 300) + 100
+    #y2 = 2e2 * x2**-0.6               # pente -0.6
 
-    interactive_plot = interactivePlot(rows=2, cols=1)
+    #interactive_plot = interactivePlot(rows=2, cols=1)
 
-    settings = {
-        "xaxis": {
-            "type": "log1-2-5",
-            "invert": False,
-        },
-        "yaxis": {
-            "type": "linear",
-            "invert": True,
-        },
-    }
-    interactive_plot.plot(0, x1, y1, label='sin')
-    interactive_plot.plot(0, x2, y2, label='cos', settings=settings)
+    #settings = {
+    #    "xaxis": {
+    #        "type": "log1-2-5",
+    #        "invert": False,
+    #    },
+    #    "yaxis": {
+    #        "type": "linear",
+    #        "invert": True,
+    #    },
+    #}
+    #interactive_plot.plot(0, x1, y1, label='sin')
+    #interactive_plot.plot(0, x2, y2, label='cos', settings=settings)
 
-    interactive_plot.plot(1, x2, y2, label='cos')
+    #interactive_plot.plot(1, x2, y2, label='cos')
    
+    #--------------------------------------------------------
     # Test reset
     #interactive_plot.axs[0].clear()
     #interactive_plot.reset(0)
     #interactive_plot.plot(0, x2, y2, label='cos')
 
+    #--------------------------------------------------------
+    x1 = x2 = np.linspace(0, 10, 300)
+    y1 = np.sin(x1)
+    y2 = 100 + 40 * np.cos(x2)
+
+    interactive_plot = interactivePlot(rows=1, cols=1)
+    interactive_plot.right_margin = 100
+
+    settings = {"yaxis": {"type": "linear", "invert": False}}
+
+    interactive_plot.plot(0, x1, y1, label="sin")
+    interactive_plot.plot(0, x2, y2, label="cos", settings=settings, yaxis="right")
+
+    ax_left = interactive_plot.axs[0]
+    ax_right = ax_left.right_ax
+    ax_left.set_ylabel("sin")
+    ax_right.set_ylabel("cos")
+    ax_right.tick_params(axis="y", right=True, labelright=True)
+
+    interactive_plot.on_resize(None)
+
+    #--------------------------------------------------------
     plt.show()

@@ -1,3 +1,8 @@
+ * 6.40
+   * Add Linked views to Define Interpolation as described in [#53](https://github.com/PaleoIPSL/PyAnalySeries/issues/53)
+   * Enable zooming and autoscaling on the right Y-axis in Define Interpolation
+   * Fix pointers connections not updating after global autoscaling with the A key
+   * Fix sampling dialog crash and improve sampling robustness [PR #54]
  * 6.39
    * Improved Process menu layout and PyQt5/PyQt6 compatibility
  * 6.38
